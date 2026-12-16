@@ -1,0 +1,89 @@
+name: Release artifacts
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          version: "0.11.28"
+      - run: uv build
+      - name: Generate CycloneDX SBOM
+        run: |
+          uv export --locked --all-extras --no-dev --no-hashes --no-emit-project --output-file dist/requirements.txt
+          uvx --from cyclonedx-bom cyclonedx-py requirements dist/requirements.txt \
+            --pyproject pyproject.toml --output-reproducible --output-format JSON \
+            --output-file dist/audio-transcribe-${GITHUB_REF_NAME}.cdx.json
+      - name: Generate checksums
+        run: cd dist && sha256sum * > SHA256SUMS
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: "dist/*"
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Notes come from CHANGELOG.md; docs/releases/<tag>.md stays optional.
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ ! -f "$notes" ]; then
+            python3 scripts/changelog_section.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+            notes="$RUNNER_TEMP/notes.md"
+          fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+              --notes-file "$notes" \
+              --title "audio-transcribe $GITHUB_REF_NAME"
+          fi
+
+  rust-release:
+    if: github.server_url == 'https://github.com'
+    needs: release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build arm64 CLI
+        run: |
+          set -euo pipefail
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "arm64 macOS runner required for the release binary"
+            exit 1
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          cargo build --release --locked --manifest-path rust/Cargo.toml
+          cargo build --release --locked --manifest-path service/Cargo.toml
+          BIN="rust/target/release/audio-transcribe"
+          SVC="service/target/release/audio-transcribe-service"
+          ACTUAL="$("$BIN" --version | awk '{print $2}')"
+          SVC_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' service/Cargo.toml | head -1)"
+          if [ "$ACTUAL" != "$VERSION" ] || [ "$SVC_VERSION" != "$VERSION" ]; then
+            echo "binary/service version $ACTUAL/$SVC_VERSION does not match tag $VERSION"
+            exit 1
+          fi
+          STAGE="$(mktemp -d)"
+          cp "$BIN" "$STAGE/audio-transcribe"
+          cp "$SVC" "$STAGE/audio-transcribe-service"
+          rsync -a --exclude '__pycache__' --exclude 'benchmark' audio_transcribe "$STAGE/"
+          cp LICENSE "$STAGE/LICENSE"
+          ARCHIVE="audio-transcribe-${VERSION}-aarch64-apple-darwin.tar.gz"
+          mkdir -p dist-rust
+          tar -czf "dist-rust/$ARCHIVE" -C "$STAGE" audio-transcribe audio-transcribe-service audio_transcribe LICENSE
+          (cd dist-rust && shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256")
+          cat "dist-rust/$ARCHIVE.sha256"
+      - name: Upload CLI artifact to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" dist-rust/* --clobber

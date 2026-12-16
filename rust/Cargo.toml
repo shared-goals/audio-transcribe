@@ -1,0 +1,37 @@
+[package]
+name = "audio-transcribe"
+version = "0.21.9"
+edition = "2021"
+rust-version = "1.94"
+description = "Local meeting transcription pipeline (Rust port of audio-transcribe)"
+license = "MIT"
+publish = false
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+fs4 = "0.13"
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+sha2 = "0.10"
+symphonia = { version = "0.5", features = ["all"] }
+rubato = "0.16"
+polyvoice = { version = "1.0.0", features = ["pipeline-native", "vbx"] }
+libc = "0.2"
+whisper-rs = { version = "0.16.0", features = ["metal"] }
+cpal = "0.18.2"
+whisper-rs-sys = "0.15"
+flexaudio-os-macos = "0.8.2"
+flexaudio-core = "0.8.2"
+ort = { version = "2.0.0-rc.15", features = ["load-dynamic"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[bin]]
+name = "audio-transcribe"
+path = "src/main.rs"

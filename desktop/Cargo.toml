@@ -1,0 +1,20 @@
+[package]
+name = "audio-transcribe-desktop"
+version = "0.21.9"
+edition = "2021"
+description = "Window for the audio-transcribe core: recording indicator, live text, stop with progress"
+license = "MIT"
+publish = false
+
+[dependencies]
+audio-transcribe = { path = "../rust" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+tauri = { version = "2", features = ["protocol-asset"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dev-dependencies]
+tempfile = "3"
