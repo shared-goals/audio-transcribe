@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>audio-transcribe</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-mode="viewer">
+    <aside id="sidebar">
+      <header>
+        <div id="side-actions">
+          <button id="open-record" type="button">Запись</button>
+          <button id="open-import" type="button">Импорт файла</button>
+        </div>
+        <input id="filter" type="search" placeholder="Фильтр по названию или файлу" spellcheck="false" />
+        <nav class="layers" id="side-tabs" aria-label="что показывать в списке">
+          <button id="side-sessions" class="layer current" type="button">сеансы</button>
+          <button id="side-files" class="layer" type="button">файлы</button>
+          <button id="side-vault" class="layer" type="button" hidden>Vault</button>
+        </nav>
+      </header>
+      <ul id="meetings"></ul>
+    </aside>
+    <main>
+      <header>
+        <h1 id="title">Выберите запись</h1>
+        <div class="meta" id="meta"></div>
+        <div class="path" id="paths" hidden></div>
+        <span id="audio-note" class="noaudio" hidden>аудио не найдено</span>
+        <audio id="player" preload="metadata" controls hidden></audio>
+        <button id="to-vault" type="button" hidden>в Vault</button>
+        <button id="delete" type="button" hidden title="Переместить артефакт записи в корзину ~/.audio-transcribe/trash">Удалить</button>
+        <div id="modes" hidden>
+          <label><input type="radio" name="mode" value="segment" checked /> только реплика</label>
+          <label><input type="radio" name="mode" value="continue" /> продолжать по транскрипту</label>
+        </div>
+        <form id="correction" hidden>
+          <span id="correction-target"></span>
+          <label>известный спикер
+            <select id="correction-speaker"></select>
+          </label>
+          <label class="inline" id="correction-cluster-label" title="Переписать все реплики этого кластера">
+            <input id="correction-cluster" type="checkbox" /><span id="correction-cluster-text">весь кластер</span>
+          </label>
+          <label>или новая метка
+            <input id="correction-label" type="text" placeholder="[[actors/…|Имя]] или текст" />
+          </label>
+          <button id="correction-submit" type="submit">Применить как новую версию</button>
+        </form>
+      </header>
+      <div id="banner" class="banner" hidden></div>
+      <section id="tab-view" aria-label="запись">
+        <div id="status"></div>
+        <div id="segments-head" hidden>
+          <span>время</span><span>спикер</span><span>текст</span>
+        </div>
+        <p id="empty">Выберите запись из списка.</p>
+        <ul id="segments"></ul>
+      </section>
+      <section id="tab-import" hidden aria-label="импорт файла">
+        <div class="import-bar">
+          <label class="source">папка <input id="imp-dir" value="~/Movies" spellcheck="false" /></label>
+          <button id="imp-scan">Обновить</button>
+          <label class="source" title="Где распознавать этот файл: резидентный сервис, локальный GigaAM-v4 или локальный whisper.cpp">
+            распознавание
+            <select id="imp-asr">
+              <option value="auto" selected>авто</option>
+              <option value="service">сервис asr-host</option>
+              <option value="gigaam">локально: GigaAM-v4</option>
+              <option value="whisper">локально: whisper.cpp</option>
+            </select>
+          </label>
+          <label class="source"><input type="checkbox" id="imp-diarize" /> диаризация</label>
+          <label class="source">спикеров <input id="imp-speakers" type="number" min="1" max="8" value="2" /></label>
+          <button id="imp-run">Транскрибировать</button>
+          <button id="imp-stop" type="button" hidden title="Остановить текущую транскрипцию">Остановить</button>
+          <span id="imp-hint" class="hint">офлайн, без токенов</span>
+        </div>
+        <div class="import-bar">
+          <input id="imp-filter" type="search" placeholder="Фильтр по имени файла" spellcheck="false" />
+        </div>
+        <nav class="layers" id="import-tabs" aria-label="что показывать">
+          <button id="imp-tab-audio" class="layer current" type="button">аудио в папке</button>
+          <button id="imp-tab-done" class="layer" type="button">распознанные</button>
+          <span id="imp-tab-note" class="hint"></span>
+        </nav>
+        <ul id="imp-list"></ul>
+        <ul id="imp-done" hidden></ul>
+      </section>
+      <section id="tab-record" hidden aria-label="запись сеанса">
+        <div class="record-bar">
+          <span id="dot" class="dot"></span>
+          <span id="timer">00:00</span>
+          <span id="hint" class="hint">готово</span>
+          <span class="meters">
+            <label class="meter-group"><span>микрофон</span><canvas id="wave-mic" class="wave" width="240" height="56"></canvas></label>
+            <label class="meter-group"><span>система</span><canvas id="wave-system" class="wave" width="240" height="56"></canvas></label>
+          </span>
+          <label class="source">распознавание
+            <select id="src-asr">
+              <option value="auto" selected>авто (сервис → локально)</option>
+              <option value="service">сервис asr-host</option>
+              <option value="gigaam">локально: GigaAM-v4</option>
+              <option value="whisper">локально: whisper.cpp</option>
+            </select>
+          </label>
+          <label class="source">язык
+            <select id="src-language">
+              <option value="ru" selected>ru</option>
+              <option value="en">en</option>
+              <option value="auto">авто</option>
+            </select>
+          </label>
+          <label class="source"><input type="checkbox" id="src-mic" checked /> микрофон</label>
+          <label class="source" title="Системный звук пишется отдельной дорожкой (system.wav) на общей шкале сеанса. Его речь тоже попадает в ленту: у дорожки свой чанкер и своя метка «система»"><input type="checkbox" id="src-system" /> система</label>
+          <button id="toggle">Записать</button>
+        </div>
+        <nav class="layers" id="layers-record" aria-label="слой текста">
+          <button id="layer-draft" class="layer current">черновик</button>
+          <button id="layer-canon" class="layer">канон</button>
+          <span id="layer-note" class="hint"></span>
+        </nav>
+        <div id="replies" aria-live="polite" aria-label="лента реплик"></div>
+        <audio id="session-player" preload="metadata" hidden></audio>
+      </section>
+      <footer>
+        <div id="progress" class="progress">чанков 0 · речи 0 с</div>
+        <details>
+          <summary>лог</summary>
+          <pre id="log"></pre>
+        </details>
+      </footer>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>
